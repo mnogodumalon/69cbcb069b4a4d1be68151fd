@@ -1,0 +1,1 @@
+- Zählerstand erfassen (zaehlerstand_erfassen): kategorie[lookup/select], ablesedatum[date/date], zaehlerstand[number], bemerkung[string/textarea]
