@@ -13,7 +13,7 @@ import { ZaehlerstandErfassenDialog } from '@/components/dialogs/ZaehlerstandErf
 import {
   IconAlertCircle, IconPlus, IconPencil, IconTrash,
   IconGauge, IconCalendar, IconFlame, IconTrendingUp,
-  IconChevronRight, IconRefresh,
+  IconChevronRight, IconRefresh, IconCurrencyEuro,
 } from '@tabler/icons-react';
 import {
   AreaChart, Area, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid,
@@ -42,6 +42,8 @@ export default function DashboardOverview() {
 
   const sortedDesc = useMemo(() => [...sorted].reverse(), [sorted]);
 
+  const GAS_PRICE_PER_M3 = 10.50;
+
   // Chart data
   const chartData = useMemo(() => {
     return sorted.map((r) => ({
@@ -50,6 +52,26 @@ export default function DashboardOverview() {
         : '–',
       stand: r.fields.zaehlerstand ?? null,
     }));
+  }, [sorted]);
+
+  // Cumulative cost chart data — continues across Zählertausch (negative diffs ignored)
+  const costChartData = useMemo(() => {
+    let cumulative = 0;
+    return sorted.map((r, idx) => {
+      const prev = sorted[idx - 1];
+      const verbrauch =
+        r.fields.zaehlerstand !== undefined && prev?.fields.zaehlerstand !== undefined
+          ? r.fields.zaehlerstand - prev.fields.zaehlerstand
+          : 0;
+      cumulative += Math.max(0, verbrauch) * GAS_PRICE_PER_M3;
+      return {
+        datum: r.fields.ablesedatum
+          ? format(parseISO(r.fields.ablesedatum), 'dd.MM.yy', { locale: de })
+          : '–',
+        kosten: parseFloat(cumulative.toFixed(2)),
+        zaehlertausch: r.fields.kategorie?.key === 'zaehlertausch',
+      };
+    });
   }, [sorted]);
 
   // KPIs
@@ -217,6 +239,66 @@ export default function DashboardOverview() {
       ) : chartData.length === 1 ? (
         <div className="rounded-2xl border bg-card p-5 text-center text-sm text-muted-foreground">
           Mindestens 2 Ablesungen nötig für den Verlaufsgraph.
+        </div>
+      ) : null}
+
+      {/* Cumulative Cost Chart */}
+      {costChartData.length >= 2 ? (
+        <div className="rounded-2xl border bg-card p-5 overflow-hidden">
+          <div className="flex items-center gap-2 mb-4">
+            <IconCurrencyEuro size={16} className="text-primary shrink-0" />
+            <h2 className="text-sm font-semibold text-foreground">
+              Aufsummierte Gaskosten gesamt (10,50 € / m³)
+            </h2>
+          </div>
+          <ResponsiveContainer width="100%" height={240}>
+            <AreaChart data={costChartData} margin={{ top: 4, right: 8, bottom: 0, left: 0 }}>
+              <defs>
+                <linearGradient id="costGradient" x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="5%" stopColor="var(--chart-2, #f59e0b)" stopOpacity={0.25} />
+                  <stop offset="95%" stopColor="var(--chart-2, #f59e0b)" stopOpacity={0} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
+              <XAxis
+                dataKey="datum"
+                stroke="var(--muted-foreground)"
+                tick={{ fontSize: 11 }}
+                tickLine={false}
+                axisLine={false}
+              />
+              <YAxis
+                stroke="var(--muted-foreground)"
+                tick={{ fontSize: 11 }}
+                tickLine={false}
+                axisLine={false}
+                width={72}
+                tickFormatter={(v) => `${v.toLocaleString('de-DE')} €`}
+              />
+              <Tooltip
+                contentStyle={{
+                  backgroundColor: 'var(--background)',
+                  border: '1px solid var(--border)',
+                  borderRadius: 8,
+                  fontSize: 12,
+                }}
+                formatter={(val: number) => [
+                  `${val.toLocaleString('de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} €`,
+                  'Gesamtkosten',
+                ]}
+              />
+              <Area
+                type="monotone"
+                dataKey="kosten"
+                stroke="var(--chart-2, #f59e0b)"
+                strokeWidth={2}
+                fill="url(#costGradient)"
+                dot={{ r: 3, fill: 'var(--chart-2, #f59e0b)', strokeWidth: 0 }}
+                activeDot={{ r: 5 }}
+                connectNulls
+              />
+            </AreaChart>
+          </ResponsiveContainer>
         </div>
       ) : null}
 
